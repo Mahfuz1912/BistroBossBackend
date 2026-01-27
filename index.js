@@ -3,6 +3,7 @@ const app = express();
 require("dotenv").config();
 const cors = require("cors");
 const jwt = require("jsonwebtoken");
+const axios = require("axios");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
@@ -30,6 +31,9 @@ async function run() {
     const cartCollection = database.collection("cartCollection");
     const userCollection = database.collection("userCollection");
     const paymentCollection = database.collection("paymentCollection");
+    const contactMessageCollection = database.collection(
+      "contactMessageCollection",
+    );
 
     //jwt token making
     app.post("/jwt", (req, res) => {
@@ -76,16 +80,53 @@ async function run() {
       next();
     };
 
-    // Menu Collection APIs
-    app.get("/menu", async (req, res) => {
-      const cursor = menuCollection.find();
+    app.post("/contact-messages", verifyJWT, async (req, res) => {
+      const { captchaToken, name, email, phone, message } = req.body;
+
+      if (!captchaToken) {
+        return res.status(400).send({ error: "Captcha token missing" });
+      }
+
+      try {
+        // 1️⃣ Verify reCAPTCHA with Google
+        const verifyUrl = `https://www.google.com/recaptcha/api/siteverify?secret=${process.env.GOOGLE_RECAPTCHA_SECRET_KEY}&response=${captchaToken}`;
+        const response = await axios.post(verifyUrl);
+
+        if (!response.data.success) {
+          return res.status(403).send({ error: "Captcha verification failed" });
+        }
+
+        // 2️⃣ If captcha passed, save message
+        const result = await contactMessageCollection.insertOne({
+          name,
+          email,
+          phone,
+          message,
+          createdAt: new Date(),
+        });
+
+        res.send(result);
+      } catch (err) {
+        console.error(err);
+        res.status(500).send({ error: "Something went wrong" });
+      }
+    });
+
+    app.get("/contact-messages", verifyJWT, verifyAdmin, async (req, res) => {
+      const cursor = contactMessageCollection.find().sort({ createdAt: -1 });
       const result = await cursor.toArray();
       res.send(result);
     });
 
+    // Menu Collection APIs
     app.post("/menu", verifyJWT, verifyAdmin, async (req, res) => {
       const newItem = req.body;
       const result = await menuCollection.insertOne(newItem);
+      res.send(result);
+    });
+    app.get("/menu", async (req, res) => {
+      const cursor = menuCollection.find();
+      const result = await cursor.toArray();
       res.send(result);
     });
 
@@ -95,6 +136,7 @@ async function run() {
       const result = await menuCollection.deleteOne(query);
       res.send(result);
     });
+
     // Review Collection APIs
     app.post("/reviews", async (req, res) => {
       const review = req.body;
@@ -106,6 +148,13 @@ async function run() {
       const result = await cursor.toArray();
       res.send(result);
     });
+    app.get("/reviews/:email", async (req, res) => {
+      const email = req.params.email;
+      const query = { email: email };
+      const result = await reviewCollection.find(query).toArray();
+      res.send(result);
+    });
+
     // Cart Collection APIs
     app.post("/carts", async (req, res) => {
       const item = req.body;
@@ -145,12 +194,30 @@ async function run() {
       res.send({ result, deleteResult });
     });
 
+    // Cart Collection APIs
     app.delete("/carts/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const result = await cartCollection.deleteOne(query);
       res.send(result);
     });
+
+    // Update cart item quantity
+    app.patch("/carts/:id", async (req, res) => {
+      const id = req.params.id;
+      const { quantity, basePrice } = req.body;
+      const filter = { _id: new ObjectId(id) };
+      const newPrice = basePrice * quantity;
+      const updateDoc = {
+        $set: {
+          quantity: quantity,
+          price: newPrice,
+        },
+      };
+      const result = await cartCollection.updateOne(filter, updateDoc);
+      res.send(result);
+    });
+
     // User Collection APIs
     app.post("/users", async (req, res) => {
       const user = req.body;
@@ -169,6 +236,7 @@ async function run() {
       const result = await cursor.toArray();
       res.send(result);
     });
+
     // Check if user is admin
     app.get("/users/admin/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
@@ -247,24 +315,29 @@ async function run() {
       res.send(result);
     });
 
-    app.get('/manage-order', verifyJWT, verifyAdmin, async (req, res) => {
+    app.get("/manage-order", verifyJWT, verifyAdmin, async (req, res) => {
       const cursor = paymentCollection.find();
       const result = await cursor.toArray();
       res.send(result);
     });
 
-    app.patch("/update-order-status/:id", verifyJWT, verifyAdmin, async (req, res) => {
-      const id = req.params.id;
-      const { status } = req.body;
-      const filter = { _id: new ObjectId(id) };
-      const updateDoc = {
-        $set: {
-          status: status,
-        },
-      };
-      const result = await paymentCollection.updateOne(filter, updateDoc);
-      res.send(result);
-    });
+    app.patch(
+      "/update-order-status/:id",
+      verifyJWT,
+      verifyAdmin,
+      async (req, res) => {
+        const id = req.params.id;
+        const { status } = req.body;
+        const filter = { _id: new ObjectId(id) };
+        const updateDoc = {
+          $set: {
+            status: status,
+          },
+        };
+        const result = await paymentCollection.updateOne(filter, updateDoc);
+        res.send(result);
+      },
+    );
 
     app.get("/orders", verifyJWT, async (req, res) => {
       const result = await paymentCollection.find().toArray();
