@@ -167,6 +167,7 @@ async function run() {
 
       if (existingItem) {
         return res.send({
+          status: "exists",
           message: "Item already exists in cart",
           insertedId: null,
         });
