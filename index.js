@@ -158,6 +158,20 @@ async function run() {
     // Cart Collection APIs
     app.post("/carts", async (req, res) => {
       const item = req.body;
+
+      // Check if item already exists in cart for this user
+      const existingItem = await cartCollection.findOne({
+        email: item.email,
+        menuItemId: item.menuItemId,
+      });
+
+      if (existingItem) {
+        return res.send({
+          message: "Item already exists in cart",
+          insertedId: null,
+        });
+      }
+
       const result = await cartCollection.insertOne(item);
       res.send(result);
     });
