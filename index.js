@@ -52,6 +52,29 @@ app.use(
 );
 app.use(express.json({ limit: "1mb" }));
 
+// Lazy initialization guard for Vercel Serverless cold starts
+let initPromise = null;
+const ensureInitialized = () => {
+  if (!initPromise) {
+    initPromise = run().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+};
+
+app.use(async (req, res, next) => {
+  if (req.path === "/") return next();
+  try {
+    await ensureInitialized();
+    next();
+  } catch (error) {
+    console.error("Server initialization error:", error);
+    res.status(500).send({ error: true, message: "Database connection failed" });
+  }
+});
+
 const port = process.env.PORT || 9000;
 
 const BASE_DOMAIN = (
@@ -2773,12 +2796,17 @@ async function run() {
     // Keep client open while server runs
   }
 }
-run().catch(console.dir);
-
 app.get("/", (req, res) => {
   res.send("Hello from BistroBoss Server......");
 });
 
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
+// Local development: connect immediately & start HTTP server
+// Vercel Serverless: exports Express app directly
+if (!process.env.VERCEL) {
+  ensureInitialized().catch(console.dir);
+  app.listen(port, () => {
+    console.log(`Server is running on port ${port}`);
+  });
+}
+
+module.exports = app;
