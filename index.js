@@ -101,7 +101,7 @@ const isPathModeDomain = (domain) =>
 const makeBranchSlug = (text) =>
   String(text || "branch")
     .toLowerCase()
-    .replace(/bistro\s*boss/gi, "")
+    .replace(/nawab'?s?\s*bistro/gi, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "main";
 
@@ -160,12 +160,12 @@ async function run() {
     let defaultMainBranch = await branchCollection.findOne({ isDefault: true });
     if (branchCount === 0) {
       const seeded = await branchCollection.insertOne({
-        name: "Bistro Boss — Main Branch",
+        name: "Nawab's Bistro — Main Branch",
         location: "Dhaka",
         slug: "main",
         address: "123 Bistro Avenue, Downtown, Dhaka 1205",
         phone: "+88 01923-456789",
-        ownerEmail: "main@bistroboss.com",
+        ownerEmail: "main@nawabsbistro.com",
         commissionRate: 10,
         status: "approved",
         isDefault: true,
@@ -173,7 +173,7 @@ async function run() {
       });
       defaultMainBranch = {
         _id: seeded.insertedId,
-        name: "Bistro Boss — Main Branch",
+        name: "Nawab's Bistro — Main Branch",
       };
     }
 
@@ -200,10 +200,10 @@ async function run() {
           createdAt: new Date(),
         },
         {
-          code: "SAVE5",
+          code: "SAVE100",
           type: "fixed",
-          value: 5,
-          label: "$5 off your order",
+          value: 100,
+          label: "৳100 off your order",
           active: true,
           expiresAt: null,
           createdAt: new Date(),
@@ -288,13 +288,13 @@ async function run() {
           coupon.label ||
           (coupon.type === "percent"
             ? `${coupon.value}% off your order`
-            : `$${coupon.value} off your order`),
+            : `৳${coupon.value} off your order`),
       };
     };
 
     const computeDeliveryFee = (subtotalAfterDiscount) => {
       if (subtotalAfterDiscount <= 0) return 0;
-      return subtotalAfterDiscount >= 50 ? 0 : 3.99;
+      return subtotalAfterDiscount >= 1000 ? 0 : 60;
     };
 
     // Helper: check user role
@@ -1416,7 +1416,7 @@ async function run() {
           req.body?.label?.trim() ||
           (type === "percent"
             ? `${value}% off your order`
-            : `$${value} off your order`);
+            : `৳${value} off your order`);
 
         const doc = {
           code,
@@ -1495,7 +1495,7 @@ async function run() {
             coupon.label ||
             (coupon.type === "percent"
               ? `${coupon.value}% off your order`
-              : `$${coupon.value} off your order`),
+              : `৳${coupon.value} off your order`),
           ...summary,
           userCart: undefined,
         });
@@ -1520,15 +1520,15 @@ async function run() {
           amountInCents,
           couponCode: appliedCoupon,
         } = await calculateServerCartTotal(email, couponCode);
-        if (amountInCents < 50) {
+        if (amountInCents < 6000) {
           return res.status(400).send({
             error: true,
-            message: "Cart total must be at least $0.50 to process payment",
+            message: "Cart total must be at least ৳60 to process payment",
           });
         }
         const paymentIntent = await stripe.paymentIntents.create({
           amount: amountInCents,
-          currency: "usd",
+          currency: "bdt",
           payment_method_types: ["card"],
           metadata: {
             email,
@@ -1595,7 +1595,7 @@ async function run() {
         const orderBranchName =
           userCart[0]?.branchName ||
           defaultMainBranch?.name ||
-          "Bistro Boss — Main Branch";
+          "Nawab's Bistro — Main Branch";
 
         const paymentDoc = {
           email,
@@ -1630,14 +1630,14 @@ async function run() {
             targetRole: "admin",
             targetBranchId: orderBranchId,
             title: "New Order Received!",
-            message: `${email} placed an order worth $${paymentDoc.price.toFixed(2)} (${orderBranchName}).`,
+            message: `${email} placed an order worth ৳${paymentDoc.price.toFixed(2)} (${orderBranchName}).`,
             type: "order",
             link: "/dashboard/manage-orders",
           }),
           createNotification({
             recipient: email,
             title: "Order Confirmed!",
-            message: `Your payment of $${paymentDoc.price.toFixed(2)} for ${orderBranchName} succeeded.`,
+            message: `Your payment of ৳${paymentDoc.price.toFixed(2)} for ${orderBranchName} succeeded.`,
             type: "success",
             link: `/dashboard/payment-history/${result.insertedId}`,
           }),
@@ -1658,7 +1658,7 @@ async function run() {
         const adminEmail = req.decoded.email.toLowerCase();
         const branch = await resolveAdminBranch(adminEmail);
         const branchId = branch?._id?.toString() || null;
-        const branchName = branch?.name || "Bistro Boss — Main Branch";
+        const branchName = branch?.name || "Nawab's Bistro — Main Branch";
 
         if (branch && branch.isOpen === false) {
           return res.status(400).send({
@@ -1759,7 +1759,7 @@ async function run() {
         if (Number.isNaN(receivedNum) || receivedNum < totalPrice) {
           return res.status(400).send({
             error: true,
-            message: `Cash received must be at least $${totalPrice.toFixed(2)}`,
+            message: `Cash received must be at least ৳${totalPrice.toFixed(2)}`,
           });
         }
         const changeAmount = parseFloat((receivedNum - totalPrice).toFixed(2));
@@ -1940,7 +1940,7 @@ async function run() {
             targetRole: "admin",
             targetBranchId: newBranchId,
             title: "Incoming Transferred Order",
-            message: `Order (${orderDoc.transactionId}) worth $${parseFloat(orderDoc.price || 0).toFixed(2)} was transferred to ${targetBranch.location || newBranchName}.`,
+            message: `Order (${orderDoc.transactionId}) worth ৳${parseFloat(orderDoc.price || 0).toFixed(2)} was transferred to ${targetBranch.location || newBranchName}.`,
             type: "order",
             link: "/dashboard/manage-orders",
           }),
@@ -2399,7 +2399,7 @@ async function run() {
       }
     });
 
-    // Public lookup by branch subdomain slug (e.g. gulshan.bistroboss.com)
+    // Public lookup by branch subdomain slug (e.g. gulshan.nawabsbistro.com)
     app.get("/branches/by-slug/:slug", async (req, res) => {
       try {
         const slug = makeBranchSlug(req.params.slug);
@@ -2805,7 +2805,7 @@ async function run() {
   }
 }
 app.get("/", (req, res) => {
-  res.send("Hello from BistroBoss Server......");
+  res.send("Hello from Nawab's Bistro Server......");
 });
 
 // Local development: connect immediately & start HTTP server
