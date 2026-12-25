@@ -33,21 +33,29 @@ try {
 }
 
 const allowedOrigins = (
-  process.env.CLIENT_URL || "http://localhost:5173,http://localhost:5174"
+  process.env.CLIENT_URL ||
+  "http://localhost:5173,http://localhost:5174,https://bistro-boss-frontend-ochre.vercel.app,https://bistro-boss-restaurant-34b9e.web.app"
 )
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, "");
+      if (
+        allowedOrigins.includes(normalized) ||
+        normalized.endsWith(".vercel.app")
+      ) {
         return callback(null, true);
       }
-      return callback(new Error("Not allowed by CORS"));
+      return callback(null, false);
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 app.use(express.json({ limit: "1mb" }));
