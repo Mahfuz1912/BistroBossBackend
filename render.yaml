@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: bistro-boss-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PORT
+        value: 9000
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: BASE_DOMAIN
+        sync: false
